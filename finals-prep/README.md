@@ -2,7 +2,7 @@
 
 An interactive workbook for the final exam of **SITE 1101 Principles of Information Systems** (Fall 2026).
 
-### [Open the live page](https://east0rwest.github.io/site1101-finals-workbook/)
+### [Open the live page](https://east0rwest.github.io/site1101-finals-workbook/finals-prep/)
 
 It runs in the browser on a computer or phone, with no account and nothing to install.
 
