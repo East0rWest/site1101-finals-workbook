@@ -11,13 +11,14 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const ALL = {}, TASK = {};
 const range = (list, f) => (list || []).map((_, i) => f(i + 1));
 const ids = l => range(BANK[l], i => `L${l}-${i}`), hids = l => range(HARD[l], i => `H${l}-${i}`), cids = k => range(CH[k], i => `C${k}-${i}`);
-ORDER.forEach(l => { ids(l).forEach((id, i) => { ALL[id] = { ...BANK[l][i], l, id }; }); hids(l).forEach((id, i) => { ALL[id] = { ...HARD[l][i], l, id }; }); });
+const fids = l => range(FINAL[l], i => `F${l}-${i}`), eids = l => range(EXPLAIN[l], i => `E${l}-${i}`), norm = l => [...ids(l), ...fids(l)], WRITE = {};
+ORDER.forEach(l => { ids(l).forEach((id, i) => { ALL[id] = { ...BANK[l][i], l, id }; }); hids(l).forEach((id, i) => { ALL[id] = { ...HARD[l][i], l, id }; }); fids(l).forEach((id, i) => { ALL[id] = { ...FINAL[l][i], l, id }; }); eids(l).forEach((id, i) => { WRITE[id] = { ...EXPLAIN[l][i], l, id }; }); });
 const MIDS = range(MIDTERM, i => `M-${i}`), LOST = MIDS.filter((_, i) => MIDTERM[i].m);
 MIDS.forEach((id, i) => { ALL[id] = { ...MIDTERM[i], id }; });
 Object.keys(CH).forEach(k => cids(k).forEach((id, i) => { TASK[id] = { ...CH[k][i], id, k }; }));
 
 const KEY = 'site1101-finals';
-let S = { q: {}, mocks: [], exam: null, last: null, style: 'judge', ls: POST.slice(), only: 'all', lvl: 'normal', w: {}, c: {}, v: 2 };
+let S = { q: {}, mocks: [], exam: null, last: null, style: 'judge', ls: POST.slice(), only: 'all', lvl: 'normal', w: {}, c: {}, x: {}, v: 2 };
 try { const old = JSON.parse(localStorage.getItem(KEY) || '{}'); if (!old.v) delete old.style; S = { ...S, ...old, v: 2 }; } catch (e) { /* storage blocked: progress lasts until the page closes */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* same */ } };
 
@@ -52,7 +53,7 @@ function record(it, g) {
 const fresh = it => ({ order: it.o ? shuffle([0, 1, 2, 3]) : [], sel: [], no: [], typed: '', done: false });
 const answered = (it, st) => it.o ? st.sel.length > 0 : st.typed.trim() !== '';
 const status = id => { const p = S.q[id]; return p ? (p.ok ? 'ok' : 'no') : ALL[id].m ? 'no' : id[0] === 'M' ? 'ok' : ''; };
-const okCount = list => list.filter(id => TASK[id] ? S.c[id]?.d : status(id) === 'ok').length;
+const okCount = list => list.filter(id => WRITE[id] ? S.x[id]?.d : TASK[id] ? S.c[id]?.d : status(id) === 'ok').length;
 
 /* ---------- one tick-box or typed question ---------- */
 const fb = (kind, html) => `<div class="fb ${kind}" role="status" tabindex="-1"><div>${html}</div></div>`;
@@ -102,6 +103,26 @@ function qCard(el, id, num) {
     };
   };
   el.redraw = draw; draw();
+}
+
+/* ---------- written questions: write first, then compare with the points of a good answer ---------- */
+function wCard(el, id, num) {
+  const it = WRITE[id];
+  const draw = () => {
+    const x = S.x[id] || { t: '', k: [], open: false }, n = it.k.length;
+    el.className = `prob${x.d ? ' is-done' : ''}`;
+    el.innerHTML = head(num, '', `<span class="state ${x.d ? 'ok' : x.open ? 'no' : ''}">${x.open ? `${x.k.length} of ${n} points` : ''}</span>`) + `<div class="p-body"><div>${it.q}</div><label class="small muted" for="w-${id}">Your answer, about 4 to 6 sentences</label><textarea class="prose" id="w-${id}" rows="6">${esc(x.t)}</textarea></div>` +
+      (x.open ? `<fieldset class="points"><legend>Which points does your answer contain?</legend>${it.k.map((k, i) => `<label><input type="checkbox" data-k="${i}" ${x.k.includes(i) ? 'checked' : ''}><span>${k}</span></label>`).join('')}</fieldset><div class="model"><b>One good answer</b><p>${it.m}</p></div>` : '') +
+      `<div class="row" style="margin:.7rem 0 .2rem"><button type="button" class="btn ${x.open ? 'ghost' : ''}" data-main>${x.open ? 'Write it again' : 'Compare'}</button><span class="small muted" role="status" data-msg></span></div>`;
+    $('textarea', el).oninput = e => { S.x[id] = { ...x, ...S.x[id], t: e.target.value }; $('[data-msg]', el).textContent = ''; save(); };
+    $$('[data-k]', el).forEach(b => { b.onchange = () => { const y = S.x[id]; y.k = $$('[data-k]:checked', el).map(c => +c.dataset.k); y.d = y.k.length === n; save(); el.classList.toggle('is-done', y.d); const t = $('.state', el); t.textContent = `${y.k.length} of ${n} points`; t.className = `state ${y.d ? 'ok' : 'no'}`; drawRail(); }; });
+    $('[data-main]', el).onclick = () => {
+      if (x.open) { delete S.x[id]; save(); draw(); drawRail(); $('textarea', el).focus({ preventScroll: true }); return; }
+      if ((S.x[id]?.t || '').trim().split(/\s+/).length < 8) { $('[data-msg]', el).textContent = 'Write at least one or two full sentences first.'; return; }
+      S.x[id] = { ...S.x[id], open: true, k: [] }; save(); draw(); $('.points input', el).focus({ preventScroll: true });
+    };
+  };
+  draw();
 }
 
 /* ---------- challenge tasks ---------- */
@@ -215,15 +236,16 @@ const drillKeys = (test, x = false) => Object.keys(DRILLS).filter(k => test(DRIL
 
 /* ---------- home ---------- */
 function home() {
-  const share = (a, b) => `${a} of ${b}`, postQ = POST.flatMap(ids), preQ = PRE.flatMap(ids), tasks = Object.keys(TASK);
-  const weak = POST.map(l => [l, okCount(ids(l)) / BANK[l].length]).sort((a, b) => a[1] - b[1])[0][0], best = S.mocks.length && Math.max(...S.mocks.map(m => Math.round(m.s / m.n * 100)));
-  const row = l => `<tr><td><a href="#l${l}">${l}. ${NOTES[l].name}</a></td><td>${share(okCount(ids(l)), BANK[l].length)}</td><td>${l > 5 ? `<a href="#c${l}">${share(okCount([...cids(l), ...hids(l)]), CH[l].length + HARD[l].length)}</a>` : ''}</td></tr>`;
+  const share = (a, b) => `${a} of ${b}`, postQ = POST.flatMap(norm), preQ = PRE.flatMap(norm), wq = Object.keys(WRITE), tasks = Object.keys(TASK);
+  const weak = POST.map(l => [l, okCount(norm(l)) / norm(l).length]).sort((a, b) => a[1] - b[1])[0][0], best = S.mocks.length && Math.max(...S.mocks.map(m => Math.round(m.s / m.n * 100)));
+  const row = l => `<tr><td><a href="#l${l}">${l}. ${NOTES[l].name}</a></td><td>${share(okCount(norm(l)), norm(l).length)}</td><td><a href="#l${l}-written">${share(okCount(eids(l)), eids(l).length)}</a></td><td>${l > 5 ? `<a href="#c${l}">${share(okCount([...cids(l), ...hids(l)]), CH[l].length + HARD[l].length)}</a>` : ''}</td></tr>`;
   const preHard = [...cids('pre'), ...PRE.flatMap(hids)];
   main.innerHTML = `<h2>Where do you want to start?</h2>
   <ul class="cards">
   <li><a class="hot" href="#l${weak}"><strong>Lectures 6–11</strong>After the midterm: 80% of the final. Notes, practice cards and drills for each lecture.<em>${share(okCount(postQ), postQ.length)} practice questions right</em></a></li>
   <li><a class="hot" href="#c6"><strong>Challenge</strong>${tasks.length} hard tasks with hints and full solutions, ${Object.keys(ALL).filter(i => i[0] === 'H').length} hard exam-style questions and endless hard drills.<em>${share(okCount(tasks), tasks.length)} tasks done</em></a></li>
   <li><a href="#mock"><strong>Mock final</strong>25 or 50 questions against the clock, always 80% new and 20% old. Normal or hard.<em>${S.exam ? 'One is still open: continue it' : best ? `${plural(S.mocks.length, 'mock final')}, best result ${best}%` : 'Not tried yet'}</em></a></li>
+  <li><a class="hot" href="#written"><strong>Written questions</strong>Explain something in your own words, then compare with the points of a good answer.<em>${share(okCount(wq), wq.length)} complete</em></a></li>
   <li><a href="#l1"><strong>Lectures 1–5</strong>Before the midterm: 20% of the final. Short notes, and your midterm to retake.<em>${share(okCount(preQ), preQ.length)} practice questions right</em></a></li>
   <li><a href="#sheet"><strong>Last-minute sheet</strong>The facts, formulas and pairs to look at right before you go in.<em>${SHEET.length} cards</em></a></li>
   <li><a href="#sql"><strong>Tools</strong>An SQL playground, a binary converter, an error calculator and mixed practice.<em>In the Extra part</em></a></li></ul>
@@ -233,9 +255,9 @@ function home() {
   <li><span>Then</span><div><strong>Repair one lecture at a time</strong><p>Read the notes, then do the practice cards until every one is right.</p><a href="#l${weak}">Go to ${NOTES[weak].name}</a></div></li>
   <li><span>After that</span><div><strong>Do its hard tasks</strong><p>Try each one alone first. Open the hint before the solution.</p><a href="#c${weak}">Challenge for ${NOTES[weak].name}</a></div></li>
   <li><span>At the end</span><div><strong>Take a hard mock final</strong><p>Read the last-minute sheet once before you start.</p><a href="#sheet">Last-minute sheet</a></div></li></ol></section>
-  <section class="sec"><h3>What is on the final</h3><table class="plan"><thead><tr><th>Lecture</th><th>Practice</th><th>Challenge</th></tr></thead><tbody><tr class="cat"><td colspan="3">80%, after the midterm</td></tr>${POST.map(row).join('')}<tr class="cat"><td colspan="3">20%, before the midterm</td></tr>${PRE.map(row).join('')}<tr><td><a href="#cpre">Hard tasks for lectures 1–5</a></td><td></td><td>${share(okCount(preHard), preHard.length)}</td></tr><tr><td><a href="#cmix">Tasks across lectures</a></td><td></td><td>${share(okCount(cids('mix')), CH.mix.length)}</td></tr></tbody></table></section>
+  <section class="sec"><h3>What is on the final</h3><table class="plan"><thead><tr><th>Lecture</th><th>Practice</th><th>Written</th><th>Challenge</th></tr></thead><tbody><tr class="cat"><td colspan="4">80%, after the midterm</td></tr>${POST.map(row).join('')}<tr class="cat"><td colspan="4">20%, before the midterm</td></tr>${PRE.map(row).join('')}<tr><td><a href="#cpre">Hard tasks for lectures 1–5</a></td><td></td><td></td><td>${share(okCount(preHard), preHard.length)}</td></tr><tr><td><a href="#cmix">Tasks across lectures</a></td><td></td><td></td><td>${share(okCount(cids('mix')), CH.mix.length)}</td></tr></tbody></table></section>
   <section class="sec"><h3>Your mock finals</h3>${history()}<p style="margin-top:1.6rem"><button type="button" class="btn ghost" id="wipe">Clear my progress</button></p></section>`;
-  $('#wipe').onclick = e => { if (e.target.dataset.sure) { S = { ...S, q: {}, mocks: [], exam: null, last: null, w: {}, c: {} }; pr = null; save(); home(); } else { e.target.dataset.sure = 1; e.target.textContent = 'Click again to delete all progress'; } };
+  $('#wipe').onclick = e => { if (e.target.dataset.sure) { S = { ...S, q: {}, mocks: [], exam: null, last: null, w: {}, c: {}, x: {} }; pr = null; save(); home(); } else { e.target.dataset.sure = 1; e.target.textContent = 'Click again to delete all progress'; } };
 }
 function habit() {
   const t = Object.values(S.q).filter(p => !p.ok && (p.miss || p.extra)); if (t.length < 3) return '';
@@ -252,19 +274,23 @@ const styleSeg = () => seg('style', [['judge', 'Yes or no for each option'], ['t
 const reStyle = e => { const b = e.target.closest('[data-style]'); if (!b) return false; S.style = b.dataset.style; save(); $$('[data-style]').forEach(x => x.setAttribute('aria-pressed', x.dataset.style === S.style)); $$('.prob').forEach(x => x.redraw?.()); return true; };
 function cards(box, list, make, num) { box.innerHTML = ''; list.forEach(id => { const el = document.createElement('article'); const n = num(id); el.id = n[1]; make(el, id, n[0]); box.append(el); }); }
 function lecture(l) {
-  const n = NOTES[l], dk = drillKeys(x => x === l), q = ids(l);
+  const n = NOTES[l], dk = drillKeys(x => x === l), q = ids(l), fq = fids(l), eq = eids(l);
   main.innerHTML = `<p class="eyebrow">Lecture ${l} · ${l > 5 ? 'after' : 'before'} the midterm</p><h2>${n.full}</h2><p class="intro">${n.gist}</p>
-  <div class="row"><a class="btn" href="#l${l}-practice">Practice: ${q.length} questions</a><a class="btn ghost" href="#c${l > 5 ? l : 'pre'}">Hard tasks</a><a class="btn ghost" href="${SRC}${n.url}/" target="_blank" rel="noopener">Full lecture</a></div>
+  <div class="row"><a class="btn" href="#l${l}-practice">Practice: ${q.length} questions</a><a class="btn ghost" href="#l${l}-final">Mock final style</a><a class="btn ghost" href="#l${l}-written">Explain it</a><a class="btn ghost" href="#c${l > 5 ? l : 'pre'}">Hard tasks</a><a class="btn ghost" href="${SRC}${n.url}/" target="_blank" rel="noopener">Full lecture</a></div>
   ${n.parts.map(([h, b], i) => `<section class="sec" id="l${l}-${i + 1}"><h3><span class="num">${l}.${i + 1}</span>${h}</h3><div class="simple">${b}</div></section>`).join('')}
   <section class="sec" id="l${l}-mix"><h3>Easy to mix up</h3><dl class="mix">${n.mix.map(m => `<dt>${m[0]} / ${m[1]}</dt><dd>${m[2]}</dd>`).join('')}</dl><div class="trap"><h4>Common traps</h4><ul>${n.traps.map(t => `<li>${t}</li>`).join('')}</ul></div></section>
   <section class="pset" id="l${l}-practice"><div class="pset-head"><h3>Practice</h3><p>There can be more than one correct option. No partial points.</p></div>
   <div class="row">${styleSeg()}${seg('show', [['all', 'All'], ['open', 'Open'], ['no', 'To retry']], 'all', 'Which questions')}</div><div class="probs" id="cards"></div></section>
+  <section class="pset" id="l${l}-final"><div class="pset-head"><h3>Mock final style</h3><p>${fq.length} questions: read the situation, then judge every statement.</p></div><div class="probs" id="final"></div></section>
+  <section class="pset" id="l${l}-written"><div class="pset-head"><h3>Explain it</h3><p>${eq.length} written questions. Write first, then compare.</p></div><div class="probs" id="written"></div></section>
   ${dk.length ? `<section class="pset" id="l${l}-drills"><div class="pset-head"><h3>Drills</h3><p>New numbers every time.</p></div><div id="drill"></div></section>` : ''}`;
   $$('.stack').forEach(t => { const h = $$('thead th', t).map(x => x.textContent); $$('tbody tr', t).forEach(r => $$('td', r).forEach((c, i) => c.dataset.l = h[i])); });
   $$('.simple > table, .simple > pre').forEach(t => { t.tabIndex = t.tagName === 'PRE' ? 0 : -1; });
   const show = f => { const list = q.filter(id => f === 'all' || (f === 'open' ? !S.q[id] : status(id) === 'no')); cards($('#cards'), list, qCard, id => [`P${l}.${id.split('-')[1]}`, `l${l}-p${id.split('-')[1]}`]); if (!list.length) $('#cards').innerHTML = `<p>${f === 'no' ? 'Nothing to retry in this lecture.' : 'You have answered every question in this lecture.'}</p>`; };
   main.onclick = e => { if (reStyle(e)) return; const b = e.target.closest('[data-show]'); if (b) { $$('[data-show]').forEach(x => x.setAttribute('aria-pressed', x === b)); show(b.dataset.show); } };
   show('all');
+  cards($('#final'), fq, qCard, id => [`F${l}.${id.split('-')[1]}`, `l${l}-f${id.split('-')[1]}`]);
+  cards($('#written'), eq, wCard, id => [`E${l}.${id.split('-')[1]}`, `l${l}-w${id.split('-')[1]}`]);
   if (dk.length) drillBox($('#drill'), [['', dk]]);
   if ($('#topo')) topology($('#topo'));
 }
@@ -321,7 +347,7 @@ function topology(el) {
 
 /* ---------- mixed practice: one question at a time ---------- */
 let pr = null; // { queue, i, st, ok, n, title }
-const lvl = l => [...(S.lvl !== 'hard' ? ids(l) : []), ...(S.lvl !== 'normal' ? hids(l) : [])];
+const lvl = l => [...(S.lvl !== 'hard' ? norm(l) : []), ...(S.lvl !== 'normal' ? hids(l) : [])];
 const pool = () => shuffle(S.ls.flatMap(lvl).filter(id => S.only === 'all' || (S.only === 'open' ? !S.q[id] : S.q[id] && !S.q[id].ok)));
 const startPractice = (queue, title) => { pr = { queue, i: 0, ok: 0, n: 0, title, st: null }; if (location.hash === '#practice') route(); else location.hash = 'practice'; };
 function practice() {
@@ -356,7 +382,7 @@ function drawPractice(focus) {
 /* ---------- mock final ---------- */
 // 80% from lectures 6-11, 20% from 1-5. Six typed answers in 25 (the midterm had 7).
 function buildExam(n, hard) {
-  const k = n / 25, used = new Set(), out = [], bank = hard ? hids : ids;
+  const k = n / 25, used = new Set(), out = [], bank = hard ? hids : norm;
   const least = list => shuffle(list).sort((a, b) => (S.q[a]?.n || 0) - (S.q[b]?.n || 0));
   const drill = l => { const ks = Object.keys(DRILLS).filter(x => DRILLS[x].l === l && !!DRILLS[x].x === hard && !used.has(x)); if (!ks.length) return null; const x = pick(ks); used.add(x); return makeDrill(x); };
   const take = (l, typed) => {
@@ -433,7 +459,7 @@ function result() {
   const draw = () => { const rows = X.items.map((x, i) => [exItem(x), i]).filter(([, i]) => all || !gs[i].ok); $('#toggle').textContent = all ? 'Show only mistakes' : 'Show all questions'; $('#rev').innerHTML = rows.length ? rows.map(([it, i]) => `<article class="prob">${head(`Question ${i + 1}`, it.t, `<span class="state">Lecture ${it.l}</span>`)}${qHTML(it, { ...X.st[i], done: true }, false, 'rev' + i)}</article>`).join('') : '<p>No mistakes.</p>'; };
   draw(); $('#toggle').onclick = () => { all = !all; draw(); };
   $('#new').onclick = () => { mock(); scrollTo(0, 0); };
-  if (worst.length) $('#retry').onclick = () => { const bad = X.items.filter((x, i) => !gs[i].ok).map(x => x.id).filter(id => ALL[id]), more = worst.flatMap(X.hard ? hids : ids).filter(id => !bad.includes(id) && !S.q[id]?.ok); startPractice([...bad, ...shuffle(more).slice(0, 15)], 'From your mock final: what you missed first, then more from the same lectures.'); };
+  if (worst.length) $('#retry').onclick = () => { const bad = X.items.filter((x, i) => !gs[i].ok).map(x => x.id).filter(id => ALL[id]), more = worst.flatMap(X.hard ? hids : norm).filter(id => !bad.includes(id) && !S.q[id]?.ok); startPractice([...bad, ...shuffle(more).slice(0, 15)], 'From your mock final: what you missed first, then more from the same lectures.'); };
 }
 
 /* ---------- midterm ---------- */
@@ -448,6 +474,15 @@ function midterm() {
 }
 
 /* ---------- extra ---------- */
+let wset = null;
+function written() {
+  wset ||= [...shuffle(POST).slice(0, 4), shuffle(PRE)[0]].map(l => shuffle(eids(l)).sort((a, b) => !!S.x[a]?.d - !!S.x[b]?.d)[0]);
+  main.innerHTML = `<p class="eyebrow">Extra</p><h2>Written questions</h2><p class="intro">Five questions, four from lectures 6–11 and one from 1–5. Every lecture page also has its own.</p>
+  <div class="simple"><p>A plan for an answer when you are asked to explain something:</p><ol><li><b>Say what it is</b> in one sentence.</li><li><b>Say how it works</b> or why it happens, step by step.</li><li><b>Give one example</b>, with numbers if they help.</li><li><b>End with the consequence</b>: a limit, a comparison or your recommendation.</li></ol><p>You judge your own answer here, because a program cannot grade free text reliably. Tick a point only if it is really on the page.</p></div>
+  <div class="probs" id="written" style="margin-top:1.4rem"></div><div class="row" style="margin-top:1.2rem"><button type="button" class="btn" id="more">Five other questions</button></div>`;
+  cards($('#written'), wset, wCard, id => [`Lecture ${WRITE[id].l}`, `written-${id}`]);
+  $('#more').onclick = () => { wset = null; written(); scrollTo(0, 0); };
+}
 function sheet() { main.innerHTML = `<p class="eyebrow">Extra</p><h2>Last-minute sheet</h2><p class="intro">If a line surprises you, go back to its lecture.</p><div class="sheet">${SHEET.map(([t, ls]) => `<section><h4>${t}</h4><ul>${ls.map(x => `<li>${x}</li>`).join('')}</ul></section>`).join('')}</div>`; }
 function drills() {
   main.innerHTML = '<p class="eyebrow">Extra</p><h2>All drills</h2><p class="intro">Calculations with new numbers every time and the full working after each answer.</p><div id="drill"></div>';
@@ -497,11 +532,11 @@ function tools() {
 /* ---------- pages, contents rail and navigation ---------- */
 const PAGE = {}; // key: { part, name, draw, list (ids that count), subs }
 const add = (part, key, name, draw, list = [], subs = () => []) => { PAGE[key] = { part, key, name, draw, list, subs }; };
-POST.concat(PRE).forEach(l => add(l > 5 ? 'post' : 'pre', `l${l}`, `${l}. ${NOTES[l].name}`, () => lecture(l), ids(l), () => [...NOTES[l].parts.map(([h], i) => [`l${l}-${i + 1}`, h]), [`l${l}-mix`, 'Easy to mix up'], [`l${l}-practice`, 'Practice'], ...(drillKeys(x => x === l).length ? [[`l${l}-drills`, 'Drills']] : [])]));
+POST.concat(PRE).forEach(l => add(l > 5 ? 'post' : 'pre', `l${l}`, `${l}. ${NOTES[l].name}`, () => lecture(l), [...norm(l), ...eids(l)], () => [...NOTES[l].parts.map(([h], i) => [`l${l}-${i + 1}`, h]), [`l${l}-mix`, 'Easy to mix up'], [`l${l}-practice`, 'Practice'], [`l${l}-final`, 'Mock final style'], [`l${l}-written`, 'Explain it'], ...(drillKeys(x => x === l).length ? [[`l${l}-drills`, 'Drills']] : [])]));
 add('pre', 'midterm', 'Your midterm', midterm, MIDS);
 [...POST.map(String), 'pre', 'mix'].forEach(k => { const hs = k === 'mix' ? [] : (k === 'pre' ? PRE : [+k]).flatMap(hids); add('challenge', `c${k}`, k === 'pre' ? 'Lectures 1–5' : k === 'mix' ? 'Across lectures' : `${k}. ${NOTES[k].name}`, () => challenge(k), [...cids(k), ...hs], () => hs.length ? [[`c${k}-tasks`, 'Tasks'], [`c${k}-exam`, 'Exam-style questions'], [`c${k}-drills`, 'Hard drills']].filter(([, n]) => n !== 'Hard drills' || drillKeys(x => k === 'pre' ? x < 6 : x === +k, true).length) : []); });
 add('home', 'home', 'Home', home); add('mock', 'mock', 'Mock final', mock);
-add('extra', 'sheet', 'Last-minute sheet', sheet); add('extra', 'practice', 'Mixed practice', practice); add('extra', 'drills', 'All drills', drills); add('extra', 'sql', 'SQL playground', sqlPage); add('extra', 'tools', 'Calculators', tools);
+add('extra', 'sheet', 'Last-minute sheet', sheet); add('extra', 'written', 'Written questions', written); add('extra', 'practice', 'Mixed practice', practice); add('extra', 'drills', 'All drills', drills); add('extra', 'sql', 'SQL playground', sqlPage); add('extra', 'tools', 'Calculators', tools);
 const PARTS = [['home', 'Home', 'home'], ['post', 'Lectures 6–11', 'l6'], ['pre', 'Lectures 1–5', 'l1'], ['challenge', 'Challenge', 'c6'], ['mock', 'Mock final', 'mock'], ['extra', 'Extra', 'sheet']];
 let cur = '';
 // The contents rail: always open beside the text, folded above it on small screens.

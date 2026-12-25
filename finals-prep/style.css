@@ -319,3 +319,11 @@ textarea { display: block; width: 100%; padding: .65rem .8rem; font: 400 1rem/1.
   .days li { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 @media print { .partbar, .toc, .pager, .site-foot { display: none; } }
+
+/* written questions */
+textarea.prose { font: 400 1.05rem/1.55 var(--serif, Georgia, serif); margin-top: .3rem; }
+.points { margin: .9rem 0 0; }
+.points label { display: flex; gap: .6rem; align-items: flex-start; padding: .45rem 0; min-height: 2.5rem; cursor: pointer; }
+.points input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .2rem; accent-color: var(--accent); }
+.model { margin-top: .8rem; padding: .8rem 1rem; border-radius: 8px; background: var(--ok-soft); }
+.model b { font-family: var(--sans); } .model p { margin: .3rem 0 0; }

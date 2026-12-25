@@ -10,13 +10,14 @@ It runs in the browser on a computer or phone, with no account and nothing to in
 
 | Part | Content |
 | --- | --- |
-| **Lectures 1–11** | Short notes, 180 practice questions and calculation drills |
+| **Lectures 1–11** | Short notes, 180 practice questions, 46 questions in the style of the mock final, 42 written questions and calculation drills |
 | **Challenge** | 103 hard tasks with hints and solutions, 60 hard exam-style questions and hard drills |
 | **Mock final** | 25 or 50 questions against the clock, normal or hard |
 | **Extra** | Last-minute sheet, mixed practice, SQL playground and calculators |
 
 - The mock final takes 80% of its questions from lectures 6–11 and 20% from lectures 1–5.
 - Practice cards can ask for a yes or no on every option, or use tick boxes like the exam.
+- Written questions show a checklist and a model answer after you write your own.
 - Drills create new numbers every time and show the full working.
 - SQL tasks run your query and test it on changed data too.
 - Progress is saved only in your own browser.
@@ -52,6 +53,7 @@ The site is plain HTML, CSS and JavaScript, with no framework and no build step.
 | `app.js` | Navigation, checking answers, mock final and saved progress |
 | `notes.js`, `sheet.js` | Lecture notes and last-minute sheet |
 | `questions.js`, `hard.js`, `midterm.js` | Question banks |
+| `final.js` | Mock final style and written questions |
 | `challenge.js` | Challenge tasks |
 | `drills.js`, `hard-drills.js` | Drill generators |
 | `sql.js` | Small SQL engine for the tasks and the playground |
